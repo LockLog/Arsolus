@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paseo ARSOLUS 2026</title>
+<!-- Librería para leer archivos Excel -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root { --azul:#1f4e79; --gris:#f4f6f8; --borde:#d0d7de; --verde:#2e7d32; --amarillo:#f59e0b; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, Segoe UI, Roboto, Arial, sans-serif; margin:0; padding:24px; background:var(--gris); color:#222; }
+  h1 { color:var(--azul); font-size:22px; margin:0 0 4px; text-align:center; }
+  .sub { color:#666; font-size:13px; margin-bottom:18px; text-align:center; }
+  
+  /* Estilos de los Cards */
+  .dashboard { display: flex; gap: 16px; justify-content: center; flex-wrap: wrap; margin-bottom: 24px; max-width: 900px; margin-left: auto; margin-right: auto; }
+  .card { background: #fff; border-radius: 10px; padding: 16px 20px; box-shadow: 0 2px 5px rgba(0,0,0,.08); flex: 1; min-width: 200px; border-top: 4px solid var(--azul); display: flex; flex-direction: column; justify-content: center; }
+  .card.verde { border-top-color: var(--verde); }
+  .card.amarillo { border-top-color: var(--amarillo); }
+  .card-titulo { font-size: 12px; font-weight: 700; color: #666; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+  .card-valor { font-size: 24px; font-weight: 700; color: #222; line-height: 1; margin-bottom: 4px; }
+  .card-detalle { font-size: 12px; color: #777; }
+
+  form, .tabla-wrap { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:16px; margin-bottom:20px; box-shadow:0 1px 3px rgba(0,0,0,.06); max-width:900px; margin-left:auto; margin-right:auto; }
+  
+  .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px,1fr)); gap:12px; }
+  label { display:block; font-size:12px; font-weight:600; color:#444; margin-bottom:4px; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--borde); border-radius:6px; font-size:14px; font-family:inherit; }
+  input:focus, select:focus { outline:2px solid #9ec5e8; border-color:var(--azul); }
+  
+  .acciones { margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  button { padding:9px 18px; border:0; border-radius:6px; font-size:14px; font-weight:600; cursor:pointer; }
+  .btn-guardar { background:var(--azul); color:#fff; }
+  .btn-guardar:hover { background:#163a5a; }
+  .btn-cancelar { background:#e5e7eb; color:#333; display:none; }
+  .btn-limpiar { background:#c62828; color:#fff; }
+  .btn-importar { background:#2e7d32; color:#fff; }
+  
+  .excel-import { display: flex; justify-content: flex-end; margin-bottom: 10px; gap: 10px; max-width:900px; margin-left:auto; margin-right:auto; }
+  .excel-import input[type="file"] { display: none; }
+
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th { background:var(--azul); color:#fff; text-align:left; padding:10px 8px; font-size:13px; }
+  td { padding:8px; border-bottom:1px solid #e8ecef; vertical-align:middle; }
+  tr:nth-child(even) td { background:#fafbfc; }
+  tr.editando td { background:#fff6d5 !important; }
+  
+  .mini { padding:4px 10px; font-size:12px; border-radius:4px; margin-right:4px; }
+  .editar { background:#ffb300; color:#333; }
+  .borrar { background:#e53935; color:#fff; }
+  .vacio { text-align:center; color:#888; padding:18px; }
+  
+  .buscador { margin-bottom:12px; max-width:320px; }
+</style>
+</head>
+<body>
+
+<h1>Paseo ARSOLUS 2026</h1>
+<div class="sub">Registro de participantes — Los datos se guardan en este navegador.</div>
+
+<!-- DASHBOARD (CARDS) -->
+<div class="dashboard">
+  <div class="card">
+    <div class="card-titulo">Entradas</div>
+    <div class="card-valor" id="totalEntradasDinero">$0</div>
+    <div class="card-detalle" id="totalEntradasDetalle">0 de 0 pagados</div>
+  </div>
+  <div class="card verde">
+    <div class="card-titulo">Asado</div>
+    <div class="card-valor" id="totalAsadoDinero">$0</div>
+    <div class="card-detalle" id="totalAsadoDetalle">0 de 0 pagados</div>
+  </div>
+  <div class="card amarillo">
+    <div class="card-titulo">Ensaladas</div>
+    <div class="card-valor" id="totalEnsaladasNum">0</div>
+    <div class="card-detalle">Comprometidas</div>
+  </div>
+</div>
+
+<!-- IMPORTAR EXCEL -->
+<div class="excel-import">
+  <input type="file" id="fileInput" accept=".xlsx, .xls, .csv">
+  <button class="btn-importar" onclick="document.getElementById('fileInput').click()">📥 Importar Excel</button>
+</div>
+
+<!-- FORMULARIO -->
+<form id="form" autocomplete="off">
+  <input type="hidden" id="idEdicion">
+  <div class="grid">
+    <div><label for="participante">Participante *</label><input id="participante" required placeholder="Nombre completo"></div>
+    <div>
+      <label for="entrada">Entrada ($7000)</label>
+      <select id="entrada">
+        <option value="">— No pagado —</option>
+        <option value="Pagado">Pagado</option>
+      </select>
+    </div>
+    <div>
+      <label for="asado">Asado ($5000)</label>
+      <select id="asado">
+        <option value="">— No pagado —</option>
+        <option value="Pagado">Pagado</option>
+      </select>
+    </div>
+    <div><label for="ensalada">Ensalada</label><input id="ensalada" placeholder="Ej: Pepino, Lechuga..."></div>
+  </div>
+  <div class="acciones">
+    <button type="submit" class="btn-guardar" id="btnGuardar">Añadir Participante</button>
+    <button type="button" class="btn-cancelar" id="btnCancelar">Cancelar edición</button>
+    <button type="button" class="btn-limpiar" id="btnLimpiar">Borrar todos los datos</button>
+  </div>
+</form>
+
+<!-- TABLA -->
+<div class="tabla-wrap">
+  <div class="buscador"><input id="buscar" placeholder="Buscar participante..."></div>
+  <div style="overflow-x:auto">
+    <table>
+      <thead>
+        <tr>
+          <th>Participante</th>
+          <th>Entrada $7000</th>
+          <th>Asado $5000</th>
+          <th>Ensalada</th>
+          <th style="width:120px">Acciones</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const CLAVE = 'arsolus2026_registros';
+let registros = JSON.parse(localStorage.getItem(CLAVE) || '[]');
+
+const $ = id => document.getElementById(id);
+const campos = ['participante', 'entrada', 'asado', 'ensalada'];
+
+function guardarLS() {
+  localStorage.setItem(CLAVE, JSON.stringify(registros));
+}
+
+function nuevoId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+}
+
+// Actualizar los Cards
+function actualizarCards() {
+  let totalEntradas = 0;
+  let totalAsados = 0;
+  let totalEnsaladas = 0;
+
+  registros.forEach(r => {
+    if (r.entrada === 'Pagado') totalEntradas++;
+    if (r.asado === 'Pagado') totalAsados++;
+    if (r.ensalada && r.ensalada.trim() !== '') totalEnsaladas++;
+  });
+
+  $('totalEntradasDinero').textContent = `$${(totalEntradas * 7000).toLocaleString('es-ES')}`;
+  $('totalEntradasDetalle').textContent = `${totalEntradas} de ${registros.length} pagados`;
+  
+  $('totalAsadoDinero').textContent = `$${(totalAsados * 5000).toLocaleString('es-ES')}`;
+  $('totalAsadoDetalle').textContent = `${totalAsados} de ${registros.length} pagados`;
+  
+  $('totalEnsaladasNum').textContent = totalEnsaladas;
+}
+
+function pintarTabla() {
+  const filtro = $('buscar').value.trim().toLowerCase();
+  const tbody = $('tbody');
+  tbody.innerHTML = '';
+
+  const lista = registros
+    .map((r, i) => ({ r, i }))
+    .filter(({ r }) => !filtro || String(r.participante).toLowerCase().includes(filtro));
+
+  if (!lista.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="vacio">No hay participantes registrados' + (filtro ? ' que coincidan.' : '.') + '</td></tr>';
+  } else {
+    lista.forEach(({ r }) => {
+      const tr = document.createElement('tr');
+      if (String($('idEdicion').value) === String(r.id)) tr.classList.add('editando');
+      
+      // Pintar de verde suave si está pagado para verlo rápido
+      const estiloEntrada = r.entrada === 'Pagado' ? 'color:#2e7d32;font-weight:600;' : '';
+      const estiloAsado = r.asado === 'Pagado' ? 'color:#2e7d32;font-weight:600;' : '';
+
+      tr.innerHTML = `
+        <td>${esc(r.participante)}</td>
+        <td style="${estiloEntrada}">${esc(r.entrada)}</td>
+        <td style="${estiloAsado}">${esc(r.asado)}</td>
+        <td>${esc(r.ensalada)}</td>
+        <td style="white-space:nowrap">
+          <button class="mini editar" data-accion="editar" data-id="${r.id}">Editar</button>
+          <button class="mini borrar" data-accion="borrar" data-id="${r.id}">Borrar</button>
+        </td>`;
+      tbody.appendChild(tr);
+    });
+  }
+  actualizarCards();
+}
+
+function esc(t) {
+  return String(t ?? '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+// Guardar / actualizar manual
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const idEd = $('idEdicion').value;
+  const datos = {};
+  campos.forEach(c => datos[c] = $(c).value.trim());
+
+  if (idEd) {
+    const idx = registros.findIndex(r => String(r.id) === String(idEd));
+    if (idx > -1) registros[idx] = { ...registros[idx], ...datos };
+  } else {
+    registros.push({ id: nuevoId(), ...datos });
+  }
+
+  guardarLS();
+  resetForm();
+  pintarTabla();
+});
+
+// Editar / borrar
+$('tbody').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-accion]');
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const reg = registros.find(r => String(r.id) === String(id));
+  if (!reg) return;
+
+  if (btn.dataset.accion === 'editar') {
+    $('idEdicion').value = reg.id;
+    campos.forEach(c => $(c).value = reg[c] ?? '');
+    $('btnGuardar').textContent = 'Actualizar Participante';
+    $('btnCancelar').style.display = 'inline-block';
+    $('participante').focus();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    pintarTabla();
+  } else if (btn.dataset.accion === 'borrar') {
+    if (confirm(`¿Borrar a "${reg.participante}"?`)) {
+      registros = registros.filter(r => String(r.id) !== String(id));
+      guardarLS();
+      if (String($('idEdicion').value) === String(id)) resetForm();
+      pintarTabla();
+    }
+  }
+});
+
+function resetForm() {
+  $('form').reset();
+  $('idEdicion').value = '';
+  $('btnGuardar').textContent = 'Añadir Participante';
+  $('btnCancelar').style.display = 'none';
+}
+
+$('btnCancelar').addEventListener('click', () => { resetForm(); pintarTabla(); });
+
+$('btnLimpiar').addEventListener('click', () => {
+  if (confirm('¡ATENCIÓN! Esto borrará TODOS los participantes guardados. ¿Continuar?')) {
+    registros = [];
+    guardarLS();
+    resetForm();
+    pintarTabla();
+  }
+});
+
+$('buscar').addEventListener('input', pintarTabla);
+
+// --- IMPORTAR EXCEL ---
+$('fileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = function(e) {
+    const data = new Uint8Array(e.target.result);
+    const workbook = XLSX.read(data, {type: 'array'});
+    
+    // Asumimos que la primera hoja es la buena
+    const firstSheetName = workbook.SheetNames[0];
+    const worksheet = workbook.Sheets[firstSheetName];
+    
+    // Convertir a JSON (array de arrays para evitar problemas de nombres de columnas)
+    const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+    
+    if (json.length < 2) {
+      alert("El archivo parece estar vacío o no tiene el formato correcto.");
+      return;
+    }
+
+    // Buscar la fila de encabezados (la que contenga "Participante")
+    let headerRowIndex = -1;
+    for (let i = 0; i < json.length; i++) {
+      if (json[i] && json[i].some(cell => String(cell).toLowerCase().includes('participante'))) {
+        headerRowIndex = i;
+        break;
+      }
+    }
+
+    if (headerRowIndex === -1) {
+      alert("No se encontró la columna 'Participante' en el archivo.");
+      return;
+    }
+
+    const headers = json[headerRowIndex].map(h => String(h || '').toLowerCase().trim());
+    // Encontrar índices de columnas
+    const idxPart = headers.findIndex(h => h.includes('participante') || h.includes('nombre'));
+    const idxEnt = headers.findIndex(h => h.includes('entrada'));
+    const idxAsa = headers.findIndex(h => h.includes('asado'));
+    const idxEns = headers.findIndex(h => h.includes('ensalada'));
+
+    if (idxPart === -1) {
+      alert("No se pudo identificar la columna de participantes.");
+      return;
+    }
+
+    let nuevosRegistros = [];
+    
+    // Recorrer las filas de datos (empezando después de los encabezados)
+    for (let i = headerRowIndex + 1; i < json.length; i++) {
+      const row = json[i];
+      if (!row || !row[idxPart]) continue; // Saltar filas vacías
+      
+      const participante = String(row[idxPart]).trim();
+      if (participante.toLowerCase() === 'total') continue; // Saltar fila de totales
+
+      // Verificar si ya existe para no duplicar al importar
+      const existe = registros.find(r => r.participante.toLowerCase() === participante.toLowerCase());
+      if (!existe) {
+        nuevosRegistros.push({
+          id: nuevoId(),
+          participante: participante,
+          entrada: idxEnt > -1 && row[idxEnt] ? String(row[idxEnt]).trim() : '',
+          asado: idxAsa > -1 && row[idxAsa] ? String(row[idxAsa]).trim() : '',
+          ensalada: idxEns > -1 && row[idxEns] ? String(row[idxEns]).trim() : ''
+        });
+      }
+    }
+
+    if (nuevosRegistros.length > 0) {
+      registros = registros.concat(nuevosRegistros);
+      guardarLS();
+      pintarTabla();
+      alert(`¡Éxito! Se han importado ${nuevosRegistros.length} participantes nuevos.`);
+    } else {
+      alert("No se encontraron participantes nuevos para importar (quizás ya estaban en la lista).");
+    }
+    
+    // Limpiar el input para permitir volver a importar el mismo archivo
+    e.target.value = '';
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+// Iniciar
+pintarTabla();
+</script>
+</body>
+</html>
