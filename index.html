@@ -6,6 +6,8 @@
 <title>Paseo ARSOLUS 2026</title>
 <!-- Librería para leer archivos Excel -->
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- Librería para exportar a imagen -->
+<script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
 <style>
   :root { --azul:#1f4e79; --gris:#f4f6f8; --borde:#d0d7de; --verde:#2e7d32; --amarillo:#f59e0b; }
   * { box-sizing: border-box; }
@@ -22,7 +24,7 @@
   .card-valor { font-size: 24px; font-weight: 700; color: #222; line-height: 1; margin-bottom: 4px; }
   .card-detalle { font-size: 12px; color: #777; }
 
-  form, .tabla-wrap { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:16px; margin-bottom:5px; box-shadow:0 1px 3px rgba(0,0,0,.06); max-width:900px; margin-left:auto; margin-right:auto; }
+  form, .tabla-wrap { background:#fff; border:1px solid var(--borde); border-radius:10px; padding:16px; margin-bottom:20px; box-shadow:0 1px 3px rgba(0,0,0,.06); max-width:900px; margin-left:auto; margin-right:auto; }
   
   .grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px,1fr)); gap:12px; }
   label { display:block; font-size:12px; font-weight:600; color:#444; margin-bottom:4px; }
@@ -36,6 +38,7 @@
   .btn-cancelar { background:#e5e7eb; color:#333; display:none; }
   .btn-limpiar { background:#c62828; color:#fff; }
   .btn-importar { background:#2e7d32; color:#fff; }
+  .btn-exportar { background:#d97706; color:#fff; } /* Botón naranja para la imagen */
   
   .excel-import { display: flex; justify-content: flex-end; margin-bottom: 10px; gap: 10px; max-width:900px; margin-left:auto; margin-right:auto; }
   .excel-import input[type="file"] { display: none; }
@@ -52,17 +55,52 @@
   .vacio { text-align:center; color:#888; padding:18px; }
   
   .buscador { margin-bottom:12px; max-width:320px; }
+
+  /* Contenedor temporal para la captura de imagen */
+  #area-captura {
+    position: absolute;
+    left: -9999px;
+    top: 0;
+    width: 900px; /* Ancho fijo para que la imagen quede bien */
+    background: #fff;
+    padding: 30px;
+    border-radius: 12px;
+  }
+  #area-captura h2 { text-align: center; color: var(--azul); margin: 0 0 20px 0; font-size: 24px; }
+  #area-captura .dashboard { margin-bottom: 20px; }
+  #area-captura .tabla-wrap { margin: 0; border: none; box-shadow: none; padding: 0; max-width: 100%; }
+  #area-captura table { border: 1px solid var(--borde); border-radius: 8px; overflow: hidden; }
 </style>
 </head>
 <body>
 
 <h1>Paseo ARSOLUS 2026</h1>
-<div class="sub">Registro de participantes</div>
+<div class="sub">Registro de participantes — Los datos se guardan en este navegador.</div>
 
-<!-- IMPORTAR EXCEL -->
+<!-- DASHBOARD (CARDS) -->
+<div class="dashboard">
+  <div class="card">
+    <div class="card-titulo">Entradas</div>
+    <div class="card-valor" id="totalEntradasDinero">$0</div>
+    <div class="card-detalle" id="totalEntradasDetalle">0 de 0 pagados</div>
+  </div>
+  <div class="card verde">
+    <div class="card-titulo">Asado</div>
+    <div class="card-valor" id="totalAsadoDinero">$0</div>
+    <div class="card-detalle" id="totalAsadoDetalle">0 de 0 pagados</div>
+  </div>
+  <div class="card amarillo">
+    <div class="card-titulo">Ensaladas</div>
+    <div class="card-valor" id="totalEnsaladasNum">0</div>
+    <div class="card-detalle">Comprometidas</div>
+  </div>
+</div>
+
+<!-- BOTONES DE ACCIÓN (Importar / Exportar Imagen) -->
 <div class="excel-import">
   <input type="file" id="fileInput" accept=".xlsx, .xls, .csv">
   <button class="btn-importar" onclick="document.getElementById('fileInput').click()">📥 Importar Excel</button>
+  <button class="btn-exportar" id="btnExportarImg">📸 Compartir Imagen</button>
 </div>
 
 <!-- FORMULARIO -->
@@ -93,27 +131,6 @@
   </div>
 </form>
 
-  
-<!-- DASHBOARD (CARDS) -->
-<div class="dashboard">
-  <div class="card">
-    <div class="card-titulo">Entradas</div>
-    <div class="card-valor" id="totalEntradasDinero">$0</div>
-    <div class="card-detalle" id="totalEntradasDetalle">0 de 0 pagados</div>
-  </div>
-  <div class="card verde">
-    <div class="card-titulo">Asado</div>
-    <div class="card-valor" id="totalAsadoDinero">$0</div>
-    <div class="card-detalle" id="totalAsadoDetalle">0 de 0 pagados</div>
-  </div>
-  <div class="card amarillo">
-    <div class="card-titulo">Ensaladas</div>
-    <div class="card-valor" id="totalEnsaladasNum">0</div>
-    <div class="card-detalle">Comprometidas</div>
-  </div>
-</div>
-
-
 <!-- TABLA -->
 <div class="tabla-wrap">
   <div class="buscador"><input id="buscar" placeholder="Buscar participante..."></div>
@@ -132,6 +149,9 @@
     </table>
   </div>
 </div>
+
+<!-- CONTENEDOR OCULTO PARA LA CAPTURA (no se ve en pantalla) -->
+<div id="area-captura"></div>
 
 <script>
 const CLAVE = 'arsolus2026_registros';
@@ -185,7 +205,6 @@ function pintarTabla() {
       const tr = document.createElement('tr');
       if (String($('idEdicion').value) === String(r.id)) tr.classList.add('editando');
       
-      // Pintar de verde suave si está pagado para verlo rápido
       const estiloEntrada = r.entrada === 'Pagado' ? 'color:#2e7d32;font-weight:600;' : '';
       const estiloAsado = r.asado === 'Pagado' ? 'color:#2e7d32;font-weight:600;' : '';
 
@@ -282,20 +301,12 @@ $('fileInput').addEventListener('change', function(e) {
   reader.onload = function(e) {
     const data = new Uint8Array(e.target.result);
     const workbook = XLSX.read(data, {type: 'array'});
-    
-    // Asumimos que la primera hoja es la buena
     const firstSheetName = workbook.SheetNames[0];
     const worksheet = workbook.Sheets[firstSheetName];
-    
-    // Convertir a JSON (array de arrays para evitar problemas de nombres de columnas)
     const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
     
-    if (json.length < 2) {
-      alert("El archivo parece estar vacío o no tiene el formato correcto.");
-      return;
-    }
+    if (json.length < 2) return alert("El archivo está vacío o mal formateado.");
 
-    // Buscar la fila de encabezados (la que contenga "Participante")
     let headerRowIndex = -1;
     for (let i = 0; i < json.length; i++) {
       if (json[i] && json[i].some(cell => String(cell).toLowerCase().includes('participante'))) {
@@ -304,34 +315,23 @@ $('fileInput').addEventListener('change', function(e) {
       }
     }
 
-    if (headerRowIndex === -1) {
-      alert("No se encontró la columna 'Participante' en el archivo.");
-      return;
-    }
+    if (headerRowIndex === -1) return alert("No se encontró la columna 'Participante'.");
 
     const headers = json[headerRowIndex].map(h => String(h || '').toLowerCase().trim());
-    // Encontrar índices de columnas
     const idxPart = headers.findIndex(h => h.includes('participante') || h.includes('nombre'));
     const idxEnt = headers.findIndex(h => h.includes('entrada'));
     const idxAsa = headers.findIndex(h => h.includes('asado'));
     const idxEns = headers.findIndex(h => h.includes('ensalada'));
 
-    if (idxPart === -1) {
-      alert("No se pudo identificar la columna de participantes.");
-      return;
-    }
-
     let nuevosRegistros = [];
     
-    // Recorrer las filas de datos (empezando después de los encabezados)
     for (let i = headerRowIndex + 1; i < json.length; i++) {
       const row = json[i];
-      if (!row || !row[idxPart]) continue; // Saltar filas vacías
+      if (!row || !row[idxPart]) continue;
       
       const participante = String(row[idxPart]).trim();
-      if (participante.toLowerCase() === 'total') continue; // Saltar fila de totales
+      if (participante.toLowerCase() === 'total') continue;
 
-      // Verificar si ya existe para no duplicar al importar
       const existe = registros.find(r => r.participante.toLowerCase() === participante.toLowerCase());
       if (!existe) {
         nuevosRegistros.push({
@@ -350,13 +350,120 @@ $('fileInput').addEventListener('change', function(e) {
       pintarTabla();
       alert(`¡Éxito! Se han importado ${nuevosRegistros.length} participantes nuevos.`);
     } else {
-      alert("No se encontraron participantes nuevos para importar (quizás ya estaban en la lista).");
+      alert("No se encontraron participantes nuevos (ya estaban en la lista).");
     }
     
-    // Limpiar el input para permitir volver a importar el mismo archivo
     e.target.value = '';
   };
   reader.readAsArrayBuffer(file);
+});
+
+// --- EXPORTAR IMAGEN PNG ---
+$('btnExportarImg').addEventListener('click', () => {
+  if (registros.length === 0) {
+    alert("No hay datos para exportar.");
+    return;
+  }
+
+  const btn = $('btnExportarImg');
+  const textoOriginal = btn.textContent;
+  btn.textContent = 'Generando imagen...';
+  btn.disabled = true;
+
+  // 1. Clonar los datos y generar el HTML para la captura
+  const areaCaptura = $('area-captura');
+  
+  // Obtener los totales actualizados
+  let totalEntradas = 0;
+  let totalAsados = 0;
+  let totalEnsaladas = 0;
+  registros.forEach(r => {
+    if (r.entrada === 'Pagado') totalEntradas++;
+    if (r.asado === 'Pagado') totalAsados++;
+    if (r.ensalada && r.ensalada.trim() !== '') totalEnsaladas++;
+  });
+
+  // Construir la tabla (sin filtros, todos los registros)
+  let filasHtml = '';
+  registros.forEach(r => {
+    const estiloEntrada = r.entrada === 'Pagado' ? 'color:#2e7d32;font-weight:600;' : '';
+    const estiloAsado = r.asado === 'Pagado' ? 'color:#2e7d32;font-weight:600;' : '';
+    filasHtml += `
+      <tr>
+        <td>${esc(r.participante)}</td>
+        <td style="${estiloEntrada}">${esc(r.entrada)}</td>
+        <td style="${estiloAsado}">${esc(r.asado)}</td>
+        <td>${esc(r.ensalada)}</td>
+      </tr>
+    `;
+  });
+
+  // Inyectar todo el HTML en el contenedor oculto
+  areaCaptura.innerHTML = `
+    <h2>Paseo ARSOLUS 2026</h2>
+    
+    <div class="dashboard">
+      <div class="card">
+        <div class="card-titulo">Entradas</div>
+        <div class="card-valor">$${(totalEntradas * 7000).toLocaleString('es-ES')}</div>
+        <div class="card-detalle">${totalEntradas} de ${registros.length} pagados</div>
+      </div>
+      <div class="card verde">
+        <div class="card-titulo">Asado</div>
+        <div class="card-valor">$${(totalAsados * 5000).toLocaleString('es-ES')}</div>
+        <div class="card-detalle">${totalAsados} de ${registros.length} pagados</div>
+      </div>
+      <div class="card amarillo">
+        <div class="card-titulo">Ensaladas</div>
+        <div class="card-valor">${totalEnsaladas}</div>
+        <div class="card-detalle">Comprometidas</div>
+      </div>
+    </div>
+
+    <div class="tabla-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Participante</th>
+            <th>Entrada $7000</th>
+            <th>Asado $5000</th>
+            <th>Ensalada</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${filasHtml}
+        </tbody>
+      </table>
+    </div>
+    <div style="text-align:center; margin-top:20px; font-size:12px; color:#888;">Generado el ${new Date().toLocaleDateString('es-ES')} — ARSOLUS</div>
+  `;
+
+  // 2. Usar html2canvas para convertir a imagen
+  // Se espera un instante para asegurar que los estilos se apliquen
+  setTimeout(() => {
+    html2canvas(areaCaptura, {
+      scale: 2, // Doble resolución para que se vea nítido
+      backgroundColor: "#ffffff",
+      useCORS: true
+    }).then(canvas => {
+      // 3. Descargar la imagen
+      const link = document.createElement('a');
+      link.download = `Paseo-ARSOLUS-2026-${new Date().toISOString().slice(0,10)}.png`;
+      link.href = canvas.toDataURL('image/png');
+      link.click();
+      
+      // Restaurar botón y limpiar contenedor
+      btn.textContent = textoOriginal;
+      btn.disabled = false;
+      areaCaptura.innerHTML = '';
+    }).catch(err => {
+      console.error("Error al generar imagen:", err);
+      alert("Hubo un error al generar la imagen. Inténtalo de nuevo.");
+      btn.textContent = textoOriginal;
+      btn.disabled = false;
+      areaCaptura.innerHTML = '';
+    });
+  }, 200);
 });
 
 // Iniciar
